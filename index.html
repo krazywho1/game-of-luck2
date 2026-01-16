@@ -1,0 +1,751 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>The 0.001% Protocol - Multiplayer</title>
+    <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+    <style>
+        :root {
+            --bg-color: #0a0a0a;
+            --text-color: #e0e0e0;
+            --accent-green: #00ff41;
+            --accent-red: #ff003c;
+            --accent-blue: #00f3ff;
+            --panel-bg: #151515;
+            --border-color: #2a2a2a;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            font-family: 'Courier New', Courier, monospace;
+        }
+
+        body {
+            background: var(--bg-color);
+            color: var(--text-color);
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            overflow-x: hidden;
+        }
+
+        .container {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+            position: relative;
+        }
+
+        .screen {
+            display: none;
+            flex-direction: column;
+            align-items: center;
+            width: 100%;
+            max-width: 500px;
+            text-align: center;
+            animation: fadeIn 0.4s ease;
+        }
+
+        .screen.active { display: flex; }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        h1 {
+            font-size: 2rem;
+            color: var(--accent-green);
+            margin-bottom: 10px;
+            text-shadow: 0 0 20px rgba(0, 255, 65, 0.3);
+        }
+
+        h2 {
+            font-size: 1.2rem;
+            color: #666;
+            margin-bottom: 20px;
+        }
+
+        .description {
+            color: #888;
+            margin-bottom: 25px;
+            line-height: 1.6;
+            font-size: 0.9rem;
+        }
+
+        .controls {
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+            width: 100%;
+        }
+
+        input {
+            background: var(--panel-bg);
+            border: 2px solid var(--border-color);
+            color: var(--accent-blue);
+            padding: 15px;
+            font-size: 1.3rem;
+            text-align: center;
+            text-transform: uppercase;
+            letter-spacing: 3px;
+            outline: none;
+            transition: border-color 0.3s;
+        }
+
+        input:focus {
+            border-color: var(--accent-blue);
+        }
+
+        button {
+            background: transparent;
+            border: 2px solid var(--accent-green);
+            color: var(--accent-green);
+            padding: 15px 30px;
+            font-size: 1rem;
+            cursor: pointer;
+            text-transform: uppercase;
+            font-weight: bold;
+            transition: all 0.2s;
+        }
+
+        button:hover:not(:disabled) {
+            background: var(--accent-green);
+            color: var(--bg-color);
+            box-shadow: 0 0 25px rgba(0, 255, 65, 0.4);
+        }
+
+        button:disabled {
+            border-color: #333;
+            color: #444;
+            cursor: not-allowed;
+        }
+
+        .room-code-box {
+            background: var(--panel-bg);
+            border: 2px dashed var(--accent-blue);
+            padding: 25px 40px;
+            margin: 20px 0;
+            cursor: pointer;
+            position: relative;
+        }
+
+        .room-code {
+            font-size: 2.5rem;
+            font-weight: bold;
+            color: var(--accent-blue);
+            letter-spacing: 5px;
+        }
+
+        .room-code-box::after {
+            content: 'Tap to copy';
+            position: absolute;
+            bottom: -25px;
+            left: 50%;
+            transform: translateX(-50%);
+            font-size: 0.75rem;
+            color: #555;
+        }
+
+        .status-message {
+            margin-top: 15px;
+            font-size: 0.9rem;
+            color: #888;
+            min-height: 20px;
+        }
+
+        .status-success { color: var(--accent-green); }
+        .status-error { color: var(--accent-red); }
+
+        /* Game UI */
+        .timer-display {
+            font-size: 4rem;
+            font-weight: bold;
+            margin-bottom: 30px;
+            text-shadow: 0 0 30px rgba(255, 255, 255, 0.2);
+        }
+
+        .players-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 15px;
+            width: 100%;
+            margin-bottom: 20px;
+        }
+
+        .player-panel {
+            background: var(--panel-bg);
+            border: 2px solid var(--border-color);
+            padding: 20px;
+            text-align: center;
+            transition: all 0.3s;
+        }
+
+        .player-panel.dead {
+            border-color: var(--accent-red);
+            background: rgba(255, 0, 60, 0.1);
+        }
+
+        .player-panel.winner {
+            border-color: var(--accent-green);
+            background: rgba(0, 255, 65, 0.15);
+        }
+
+        .player-label {
+            font-size: 0.8rem;
+            color: #666;
+            margin-bottom: 10px;
+        }
+
+        .player-status {
+            font-size: 2rem;
+            margin-bottom: 5px;
+        }
+
+        .player-text {
+            font-size: 0.9rem;
+            font-weight: bold;
+            text-transform: uppercase;
+        }
+
+        .alive { color: var(--accent-green); }
+        .dead { color: var(--accent-red); }
+        .winner { color: var(--accent-green); text-shadow: 0 0 15px var(--accent-green); }
+
+        .progress-container {
+            width: 100%;
+            height: 4px;
+            background: var(--border-color);
+            margin-top: 10px;
+        }
+
+        .progress-bar {
+            height: 100%;
+            background: var(--accent-green);
+            width: 0%;
+            transition: width 0.1s linear;
+        }
+
+        /* Results */
+        .result-emoji {
+            font-size: 5rem;
+            margin: 20px 0;
+            animation: bounce 0.6s ease;
+        }
+
+        @keyframes bounce {
+            0%, 100% { transform: scale(1); }
+            50% { transform: scale(1.2); }
+        }
+
+        .config-section {
+            background: var(--panel-bg);
+            padding: 15px;
+            margin: 20px 0;
+            border-radius: 8px;
+            width: 100%;
+        }
+
+        .config-section label {
+            display: block;
+            color: #888;
+            margin-bottom: 8px;
+            font-size: 0.85rem;
+        }
+
+        .config-section input {
+            font-size: 0.9rem;
+            padding: 10px;
+        }
+
+        .back-btn {
+            margin-top: 20px;
+            border-color: #444;
+            color: #666;
+            font-size: 0.8rem;
+        }
+
+        .back-btn:hover {
+            border-color: #666;
+            color: #888;
+            background: transparent;
+            box-shadow: none;
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <!-- Server Config (Hidden by default) -->
+    <div id="screen-config" class="screen">
+        <h1>Server Config</h1>
+        <p class="description">Enter your PeerJS server URL</p>
+        <div class="controls">
+            <input type="text" id="server-url" placeholder="https://your-server.glitch.me">
+            <button onclick="saveServer()">Save & Continue</button>
+            <button class="back-btn" onclick="useDefaultServer()">Use Default</button>
+        </div>
+    </div>
+
+    <!-- Menu -->
+    <div id="screen-menu" class="screen active">
+        <h1>0.001% Protocol</h1>
+        <p class="description">
+            Survive 60 seconds.<br>
+            Win probability: 0.001%<br>
+            Play with a friend - one survivor wins!
+        </p>
+        <div class="controls">
+            <button onclick="showCreateRoom()">Create Room</button>
+            <button onclick="showJoinRoom()">Join Room</button>
+            <button class="back-btn" onclick="showConfig()">Server Settings</button>
+        </div>
+    </div>
+
+    <!-- Create Room -->
+    <div id="screen-create" class="screen">
+        <h2>Room Created</h2>
+        <p class="description">Share this code with your friend</p>
+        <div class="room-code-box" onclick="copyCode()">
+            <div class="room-code" id="room-code">......</div>
+        </div>
+        <p class="status-message" id="create-status">Connecting to server...</p>
+        <button id="btn-start" onclick="startGame()" disabled>Start Game</button>
+        <button class="back-btn" onclick="showMenu()">Back</button>
+    </div>
+
+    <!-- Join Room -->
+    <div id="screen-join" class="screen">
+        <h2>Join Room</h2>
+        <p class="description">Enter the room code</p>
+        <div class="controls">
+            <input type="text" id="join-code" placeholder="ROOM CODE" maxlength="6">
+            <button onclick="joinRoom()">Connect</button>
+        </div>
+        <p class="status-message" id="join-status"></p>
+        <button class="back-btn" onclick="showMenu()">Back</button>
+    </div>
+
+    <!-- Game -->
+    <div id="screen-game" class="screen">
+        <div class="timer-display" id="timer">00.00</div>
+        
+        <div class="players-grid">
+            <div class="player-panel" id="p1-panel">
+                <div class="player-label">YOU</div>
+                <div class="player-status" id="p1-icon">🟢</div>
+                <div class="player-text alive" id="p1-text">ALIVE</div>
+            </div>
+            <div class="player-panel" id="p2-panel">
+                <div class="player-label">OPPONENT</div>
+                <div class="player-status" id="p2-icon">🟢</div>
+                <div class="player-text alive" id="p2-text">ALIVE</div>
+            </div>
+        </div>
+
+        <div class="progress-container">
+            <div class="progress-bar" id="progress"></div>
+        </div>
+    </div>
+
+    <!-- Results -->
+    <div id="screen-result" class="screen">
+        <h1 id="result-title">GAME OVER</h1>
+        <div class="result-emoji" id="result-icon">💀</div>
+        <p class="description" id="result-msg">Better luck next time!</p>
+        <div class="controls">
+            <button onclick="showMenu()">Main Menu</button>
+        </div>
+    </div>
+</div>
+
+<script>
+    // ================= CONFIGURATION =================
+    // Default PeerJS cloud server (may have issues)
+    // Replace with your own server URL for better reliability
+    let SIGNALING_SERVER = ''; // Empty = use default PeerJS cloud
+    
+    // ================= STATE =================
+    let state = {
+        peer: null,
+        conn: null,
+        isHost: false,
+        roomId: null,
+        gameRunning: false,
+        startTime: 0,
+        timerInterval: null,
+        meAlive: true,
+        oppAlive: true,
+        meWon: false
+    };
+
+    // ================= AUDIO =================
+    let audioCtx = null;
+
+    async function initAudio() {
+        if (audioCtx) return;
+        await Tone.start();
+        audioCtx = true;
+    }
+
+    function playSound(type) {
+        if (!audioCtx) return;
+        
+        if (type === 'death') {
+            const osc = new Tone.Oscillator(100, 'sawtooth').toDestination();
+            const gain = new Tone.Gain(0.3).toDestination();
+            osc.connect(gain);
+            osc.start();
+            osc.frequency.exponentialRampToValueAtTime(20, Tone.now() + 0.5);
+            gain.gain.exponentialRampToValueAtTime(0.01, Tone.now() + 0.5);
+            osc.stop(Tone.now() + 0.5);
+        } else if (type === 'win') {
+            const osc = new Tone.Oscillator(523.25, 'sine').toDestination();
+            const gain = new Tone.Gain(0.3).toDestination();
+            osc.connect(gain);
+            osc.start();
+            osc.frequency.exponentialRampToValueAtTime(1046.5, Tone.now() + 0.3);
+            gain.gain.exponentialRampToValueAtTime(0.01, Tone.now() + 1);
+            osc.stop(Tone.now() + 1);
+        } else if (type === 'tick') {
+            const osc = new Tone.Oscillator(800, 'sine').toDestination();
+            const gain = new Tone.Gain(0.05).toDestination();
+            osc.connect(gain);
+            osc.start();
+            gain.gain.exponentialRampToValueAtTime(0.01, Tone.now() + 0.05);
+            osc.stop(Tone.now() + 0.05);
+        }
+    }
+
+    // ================= NAVIGATION =================
+    function showScreen(id) {
+        document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+        document.getElementById('screen-' + id).classList.add('active');
+    }
+
+    function showMenu() {
+        cleanup();
+        showScreen('menu');
+    }
+
+    function showConfig() {
+        document.getElementById('server-url').value = SIGNALING_SERVER;
+        showScreen('config');
+    }
+
+    function showCreateRoom() {
+        showScreen('create');
+        createRoom();
+    }
+
+    function showJoinRoom() {
+        document.getElementById('join-status').textContent = '';
+        document.getElementById('join-code').value = '';
+        showScreen('join');
+    }
+
+    function saveServer() {
+        SIGNALING_SERVER = document.getElementById('server-url').value.trim();
+        localStorage.setItem('peerjs_server', SIGNALING_SERVER);
+        showMenu();
+    }
+
+    function useDefaultServer() {
+        SIGNALING_SERVER = '';
+        localStorage.setItem('peerjs_server', '');
+        showMenu();
+    }
+
+    function copyCode() {
+        navigator.clipboard.writeText(state.roomId);
+        document.getElementById('create-status').textContent = 'Copied!';
+        document.getElementById('create-status').className = 'status-message status-success';
+    }
+
+    // ================= PEERJS SETUP =================
+    function getPeerOptions() {
+        const opts = {
+            debug: 1
+        };
+        if (SIGNALING_SERVER) {
+            opts.host = SIGNALING_SERVER.replace('https://', '').replace('http://', '');
+            opts.secure = SIGNALING_SERVER.startsWith('https');
+            opts.port = SIGNALING_SERVER.includes(':') ? parseInt(SIGNALING_SERVER.split(':')[1]) : 443;
+        }
+        return opts;
+    }
+
+    function createRoom() {
+        initAudio();
+        cleanup();
+        state.isHost = true;
+        
+        const code = generateRoomCode();
+        state.roomId = code;
+        document.getElementById('room-code').textContent = code;
+        document.getElementById('create-status').textContent = 'Connecting to server...';
+        document.getElementById('create-status').className = 'status-message';
+        document.getElementById('btn-start').disabled = true;
+
+        state.peer = new Peer('GAME001_' + code, getPeerOptions());
+
+        state.peer.on('open', (id) => {
+            document.getElementById('create-status').textContent = 'Waiting for opponent...';
+        });
+
+        state.peer.on('connection', (conn) => {
+            state.conn = conn;
+            setupConnection();
+            document.getElementById('create-status').textContent = 'Opponent connected!';
+            document.getElementById('create-status').className = 'status-message status-success';
+            document.getElementById('btn-start').disabled = false;
+        });
+
+        state.peer.on('error', (err) => {
+            console.error(err);
+            document.getElementById('create-status').textContent = 'Connection error: ' + err.type;
+            document.getElementById('create-status').className = 'status-message status-error';
+        });
+    }
+
+    function joinRoom() {
+        initAudio();
+        const code = document.getElementById('join-code').value.trim().toUpperCase();
+        if (code.length < 4) {
+            document.getElementById('join-status').textContent = 'Invalid code';
+            document.getElementById('join-status').className = 'status-message status-error';
+            return;
+        }
+
+        cleanup();
+        state.isHost = false;
+        state.roomId = code;
+        document.getElementById('join-status').textContent = 'Connecting...';
+        document.getElementById('join-status').className = 'status-message';
+
+        state.peer = new Peer(undefined, getPeerOptions());
+
+        state.peer.on('open', () => {
+            state.conn = state.peer.connect('GAME001_' + code);
+            setupConnection();
+        });
+
+        state.peer.on('error', (err) => {
+            console.error(err);
+            document.getElementById('join-status').textContent = 'Could not connect';
+            document.getElementById('join-status').className = 'status-message status-error';
+        });
+    }
+
+    function setupConnection() {
+        state.conn.on('open', () => {
+            console.log('Connected to peer');
+            if (!state.isHost) {
+                document.getElementById('create-status').textContent = 'Connected! Waiting to start...';
+                document.getElementById('create-status').className = 'status-message status-success';
+            }
+        });
+
+        state.conn.on('data', (data) => {
+            handleData(data);
+        });
+
+        state.conn.on('close', () => {
+            if (state.gameRunning) {
+                showResult(false, false, 'Opponent disconnected');
+            } else {
+                document.getElementById('create-status').textContent = 'Opponent left';
+                document.getElementById('create-status').className = 'status-message status-error';
+            }
+        });
+
+        state.conn.on('error', (err) => {
+            console.error('Connection error:', err);
+        });
+    }
+
+    function handleData(data) {
+        switch (data.type) {
+            case 'START':
+                startGameLoop(data.startTime);
+                break;
+            case 'STATE':
+                updateGameState(data);
+                break;
+            case 'GAMEOVER':
+                state.gameRunning = false;
+                clearInterval(state.timerInterval);
+                showResult(data.iWon, data.oppWon, data.reason);
+                break;
+        }
+    }
+
+    function sendData(data) {
+        if (state.conn && state.conn.open) {
+            state.conn.send(data);
+        }
+    }
+
+    // ================= GAME LOGIC =================
+    const DEATH_CHANCE = 0.019; // ~0.001% chance to survive 60s
+    const GAME_DURATION = 60000;
+    const TICK_RATE = 100;
+
+    function generateRoomCode() {
+        const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+        let code = '';
+        for (let i = 0; i < 6; i++) {
+            code += chars.charAt(Math.floor(Math.random() * chars.length));
+        }
+        return code;
+    }
+
+    function startGame() {
+        showScreen('game');
+        resetGameUI();
+        const startTime = Date.now();
+        
+        // Send start signal to opponent
+        sendData({ type: 'START', startTime: startTime });
+        startGameLoop(startTime);
+    }
+
+    function startGameLoop(serverStartTime) {
+        state.gameRunning = true;
+        state.startTime = serverStartTime;
+        state.meAlive = true;
+        state.oppAlive = true;
+
+        state.timerInterval = setInterval(() => {
+            if (!state.gameRunning) return;
+
+            const elapsed = Date.now() - state.startTime;
+            const remaining = GAME_DURATION - elapsed;
+
+            // Update timer
+            document.getElementById('timer').textContent = (elapsed / 1000).toFixed(2);
+            document.getElementById('progress').style.width = (elapsed / GAME_DURATION * 100) + '%';
+
+            // Play tick sounds
+            if (elapsed % 1000 < 100) {
+                playSound('tick');
+            }
+
+            // Host calculates RNG
+            if (state.isHost) {
+                // Check deaths
+                if (state.meAlive && Math.random() < DEATH_CHANCE) {
+                    state.meAlive = false;
+                    playSound('death');
+                }
+                if (state.oppAlive && Math.random() < DEATH_CHANCE) {
+                    state.oppAlive = false;
+                    playSound('death');
+                }
+
+                // Send state
+                sendData({ type: 'STATE', meAlive: state.meAlive, oppAlive: state.oppAlive });
+                updateGameState({ meAlive: state.meAlive, oppAlive: state.oppAlive });
+
+                // Check end conditions
+                if (remaining <= 0 || (!state.meAlive && !state.oppAlive)) {
+                    endGame();
+                }
+            }
+        }, TICK_RATE);
+    }
+
+    function updateGameState(data) {
+        // Update UI for self
+        if (!data.meAlive && document.getElementById('p1-text').classList.contains('alive')) {
+            document.getElementById('p1-panel').classList.add('dead');
+            document.getElementById('p1-icon').textContent = '💀';
+            document.getElementById('p1-text').textContent = 'DEAD';
+            document.getElementById('p1-text').className = 'player-text dead';
+            playSound('death');
+        }
+
+        // Update UI for opponent
+        if (!data.oppAlive && document.getElementById('p2-text').classList.contains('alive')) {
+            document.getElementById('p2-panel').classList.add('dead');
+            document.getElementById('p2-icon').textContent = '💀';
+            document.getElementById('p2-text').textContent = 'DEAD';
+            document.getElementById('p2-text').className = 'player-text dead';
+        }
+    }
+
+    function endGame() {
+        state.gameRunning = false;
+        clearInterval(state.timerInterval);
+
+        const meWon = state.meAlive;
+        const oppWon = state.oppAlive;
+        const reason = !meWon && !oppWon ? 'Both eliminated!' : 
+                      meWon ? 'Time survived!' : 'Opponent survived!';
+
+        sendData({ type: 'GAMEOVER', iWon: meWon, oppWon: oppWon, reason: reason });
+        showResult(meWon, oppWon, reason);
+    }
+
+    function showResult(meWon, oppWon, reason) {
+        state.gameRunning = false;
+        clearInterval(state.timerInterval);
+        
+        showScreen('result');
+        
+        const title = document.getElementById('result-title');
+        const icon = document.getElementById('result-icon');
+        const msg = document.getElementById('result-msg');
+
+        if (meWon) {
+            title.textContent = 'VICTORY!';
+            title.style.color = 'var(--accent-green)';
+            icon.textContent = '👑';
+            msg.textContent = 'You beat the odds! ' + reason;
+            playSound('win');
+        } else {
+            title.textContent = 'ELIMINATED';
+            title.style.color = 'var(--accent-red)';
+            icon.textContent = '💀';
+            msg.textContent = reason;
+        }
+    }
+
+    function resetGameUI() {
+        document.getElementById('p1-panel').className = 'player-panel';
+        document.getElementById('p2-panel').className = 'player-panel';
+        document.getElementById('p1-icon').textContent = '🟢';
+        document.getElementById('p2-icon').textContent = '🟢';
+        document.getElementById('p1-text').textContent = 'ALIVE';
+        document.getElementById('p2-text').textContent = 'ALIVE';
+        document.getElementById('p1-text').className = 'player-text alive';
+        document.getElementById('p2-text').className = 'player-text alive';
+        document.getElementById('timer').textContent = '00.00';
+        document.getElementById('progress').style.width = '0%';
+    }
+
+    function cleanup() {
+        if (state.timerInterval) clearInterval(state.timerInterval);
+        if (state.conn) state.conn.close();
+        if (state.peer) state.peer.destroy();
+        state.conn = null;
+        state.peer = null;
+        state.gameRunning = false;
+    }
+
+    // Load saved server
+    window.onload = () => {
+        const saved = localStorage.getItem('peerjs_server');
+        if (saved) SIGNALING_SERVER = saved;
+    };
+</script>
+
+</body>
+</html>
